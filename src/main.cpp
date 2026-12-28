@@ -13,12 +13,12 @@
 
 using namespace geode::prelude;
 
-struct Priority {
+struct PriorityLevel {
     const char* name;
     DWORD value;
 };
 
-static const Priority PRIORITIES[] = {
+static const PriorityLevel PRIORITIES[] = {
     { "Tiempo real", REALTIME_PRIORITY_CLASS },
     { "Alta", HIGH_PRIORITY_CLASS },
     { "Por encima de lo normal", ABOVE_NORMAL_PRIORITY_CLASS },
