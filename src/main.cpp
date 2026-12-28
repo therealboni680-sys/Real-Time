@@ -2,6 +2,8 @@
 #include <Geode/modify/CCScheduler.hpp>
 #include <Geode/loader/GameEvent.hpp>
 #include <Geode/ui/GeodeUI.hpp>
+#include <Geode/ui/ScrollLayer.hpp>
+#include <Geode/utils/cocos.hpp>
 #include <Geode/utils/string.hpp>
 #include <Windows.h>
 #include <TlHelp32.h>
@@ -9,6 +11,7 @@
 #include <sstream>
 #include <map>
 #include <vector>
+#include <set>
 #include <cwchar>
 
 using namespace geode::prelude;
@@ -98,13 +101,32 @@ static void restore(std::map<DWORD, DWORD>& changed) {
     changed.clear();
 }
 
+// false solo si se sabe que el proceso NO es administrador
+static bool isElevated(DWORD pid) {
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!process) return true;
+
+    bool elevated = true;
+    HANDLE token = nullptr;
+    if (OpenProcessToken(process, TOKEN_QUERY, &token)) {
+        TOKEN_ELEVATION info{};
+        DWORD size = 0;
+        if (GetTokenInformation(token, TokenElevation, &info, sizeof(info), &size)) {
+            elevated = info.TokenIsElevated != 0;
+        }
+        CloseHandle(token);
+    }
+    CloseHandle(process);
+    return elevated;
+}
+
 static void applyOthers() {
     DWORD obs = toClass(setting("obs-priority"));
     DWORD bg = toClass(setting("bg-priority"));
     if (!obs) restore(obsChanged);
     if (!bg) restore(bgChanged);
-    if (!obs && !bg) return;
 
+    static bool warned = false;
     auto apps = backgroundApps();
     HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (snapshot == INVALID_HANDLE_VALUE) return;
@@ -114,8 +136,15 @@ static void applyOthers() {
     for (BOOL ok = Process32FirstW(snapshot, &entry); ok; ok = Process32NextW(snapshot, &entry)) {
         if (entry.th32ProcessID == GetCurrentProcessId()) continue;
 
-        if (obs && _wcsicmp(entry.szExeFile, L"obs64.exe") == 0) {
-            changeProcess(entry.th32ProcessID, obs, obsChanged);
+        if (_wcsicmp(entry.szExeFile, L"obs64.exe") == 0) {
+            if (!warned && !isElevated(entry.th32ProcessID)) {
+                warned = true;
+                Notification::create(
+                    "OBS no es administrador: puede que no capture el juego",
+                    NotificationIcon::Warning, 5.f
+                )->show();
+            }
+            if (obs) changeProcess(entry.th32ProcessID, obs, obsChanged);
             continue;
         }
         if (!bg) continue;
@@ -181,17 +210,120 @@ static void showStatus() {
     Notification::create("Prioridad actual: " + name, NotificationIcon::Info)->show();
 }
 
-// F8 abre los ajustes y el segundo F8 los cierra
-static void toggleMenu() {
-    static WeakRef<Popup> menu;
+// Programas que tienen una ventana visible
+static BOOL CALLBACK collectWindow(HWND window, LPARAM param) {
+    if (!IsWindowVisible(window) || GetWindowTextLengthW(window) == 0) return TRUE;
 
-    if (auto open = menu.lock()) {
-        if (open->getParent()) {
-            static_cast<CCLayer*>(open.data())->keyBackClicked();
-            return;
+    DWORD pid = 0;
+    GetWindowThreadProcessId(window, &pid);
+    if (pid == GetCurrentProcessId()) return TRUE;
+
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!process) return TRUE;
+
+    wchar_t path[MAX_PATH]{};
+    DWORD size = MAX_PATH;
+    if (QueryFullProcessImageNameW(process, 0, path, &size)) {
+        std::wstring full = path;
+        auto name = full.substr(full.find_last_of(L'\\') + 1);
+        if (_wcsicmp(name.c_str(), L"explorer.exe") != 0 && _wcsicmp(name.c_str(), L"obs64.exe") != 0) {
+            reinterpret_cast<std::set<std::wstring>*>(param)->insert(name);
         }
     }
-    menu = openSettingsPopup(Mod::get(), false);
+    CloseHandle(process);
+    return TRUE;
+}
+
+class AppsPopup : public Popup {
+protected:
+    std::vector<std::string> m_names;
+    std::set<std::string> m_selected;
+
+    bool init() {
+        if (!Popup::init(320.f, 260.f)) return false;
+        this->setTitle("Apps de fondo");
+
+        std::set<std::wstring> open;
+        EnumWindows(collectWindow, reinterpret_cast<LPARAM>(&open));
+        // Las ya elegidas salen aunque ahora esten cerradas
+        for (auto const& app : backgroundApps()) {
+            m_selected.insert(utils::string::wideToUtf8(app));
+        }
+        std::set<std::string> all = m_selected;
+        for (auto const& app : open) all.insert(utils::string::wideToUtf8(app));
+        m_names.assign(all.begin(), all.end());
+
+        auto scroll = ScrollLayer::create(CCSize(280.f, 190.f));
+        scroll->setPosition({ 20.f, 25.f });
+
+        float row = 30.f;
+        float height = row * m_names.size();
+        if (height < 190.f) height = 190.f;
+        scroll->m_contentLayer->setContentSize({ 280.f, height });
+
+        auto menu = CCMenu::create();
+        menu->setPosition({ 0.f, 0.f });
+        scroll->m_contentLayer->addChild(menu);
+
+        for (size_t i = 0; i < m_names.size(); i++) {
+            float y = height - row * i - row / 2;
+
+            auto toggler = CCMenuItemToggler::createWithStandardSprites(
+                this, menu_selector(AppsPopup::onApp), .6f
+            );
+            toggler->setTag(static_cast<int>(i));
+            toggler->toggle(m_selected.count(m_names[i]) > 0);
+            toggler->setPosition({ 20.f, y });
+            menu->addChild(toggler);
+
+            auto label = CCLabelBMFont::create(m_names[i].c_str(), "bigFont.fnt");
+            label->setAnchorPoint({ 0.f, .5f });
+            label->setPosition({ 40.f, y });
+            label->limitLabelWidth(230.f, .5f, .1f);
+            scroll->m_contentLayer->addChild(label);
+        }
+
+        m_mainLayer->addChild(scroll);
+        scroll->scrollToTop();
+        handleTouchPriority(this);
+        return true;
+    }
+
+    void onApp(CCObject* sender) {
+        auto const& name = m_names[static_cast<CCNode*>(sender)->getTag()];
+        if (!m_selected.erase(name)) m_selected.insert(name);
+
+        std::string list;
+        for (auto const& app : m_selected) {
+            if (!list.empty()) list += ", ";
+            list += app;
+        }
+        Mod::get()->setSettingValue<std::string>("bg-apps", list);
+        restore(bgChanged);
+    }
+
+public:
+    static AppsPopup* create() {
+        auto popup = new AppsPopup();
+        if (popup->init()) {
+            popup->autorelease();
+            return popup;
+        }
+        delete popup;
+        return nullptr;
+    }
+};
+
+// F8 abre los ajustes y el segundo F8 los cierra
+static void toggleMenu() {
+    // No se destruye a proposito, para no fallar al cerrar el juego
+    static auto* menu = new Ref<Popup>();
+
+    if (*menu && (*menu)->getParent()) {
+        static_cast<CCLayer*>(menu->data())->keyBackClicked();
+        return;
+    }
+    *menu = openSettingsPopup(Mod::get(), false);
     showStatus();
 }
 
@@ -207,9 +339,26 @@ $on_mod(Loaded) {
     });
     listenForSettingChanges<bool>("obs-admin", [](bool value) {
         setObsAdmin(value);
+        if (!value) {
+            queueInMainThread([] {
+                FLAlertLayer::create(
+                    "Advertencia",
+                    "Si OBS no es administrador, puede que no capture el juego.",
+                    "OK"
+                )->show();
+            });
+        }
     });
+    ButtonSettingPressedEventV3(Mod::get(), "apps-menu").listen([](std::string_view) {
+        if (auto popup = AppsPopup::create()) popup->show();
+    }).leak();
     listenForKeybindSettingPresses("menu-key", [](Keybind const&, bool down, bool repeat, double) {
-        if (down && !repeat) toggleMenu();
+        // Espera entre pulsaciones para que no crashee al spamear F8
+        static ULONGLONG last = 0;
+        ULONGLONG now = GetTickCount64();
+        if (!down || repeat || now - last < 500) return;
+        last = now;
+        queueInMainThread([] { toggleMenu(); });
     });
 }
 
