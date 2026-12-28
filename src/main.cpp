@@ -1,9 +1,15 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/CCScheduler.hpp>
+#include <Geode/loader/GameEvent.hpp>
 #include <Geode/ui/GeodeUI.hpp>
 #include <Geode/utils/string.hpp>
 #include <Windows.h>
+#include <TlHelp32.h>
 #include <string>
+#include <sstream>
+#include <map>
+#include <vector>
+#include <cwchar>
 
 using namespace geode::prelude;
 
@@ -21,13 +27,105 @@ static const Priority PRIORITIES[] = {
     { "Baja", IDLE_PRIORITY_CLASS },
 };
 
-static void applyPriority() {
-    auto choice = Mod::get()->getSettingValue<std::string>("priority");
+static std::string setting(const char* key) {
+    return Mod::get()->getSettingValue<std::string>(key);
+}
+
+// Devuelve 0 si es "No cambiar"
+static DWORD toClass(std::string const& name) {
     for (auto const& p : PRIORITIES) {
-        if (choice == p.name && GetPriorityClass(GetCurrentProcess()) != p.value) {
-            SetPriorityClass(GetCurrentProcess(), p.value);
+        if (name == p.name) return p.value;
+    }
+    return 0;
+}
+
+static void applyPriority() {
+    DWORD wanted = toClass(setting("priority"));
+    if (wanted && GetPriorityClass(GetCurrentProcess()) != wanted) {
+        SetPriorityClass(GetCurrentProcess(), wanted);
+    }
+}
+
+static void applyCores() {
+    DWORD_PTR process = 0, system = 0;
+    if (!GetProcessAffinityMask(GetCurrentProcess(), &process, &system)) return;
+
+    auto cores = Mod::get()->getSettingValue<int64_t>("gd-cores");
+    DWORD_PTR mask = system;
+    if (cores > 0 && cores < 64) {
+        mask = system & ((static_cast<DWORD_PTR>(1) << cores) - 1);
+    }
+    if (mask && mask != process) {
+        SetProcessAffinityMask(GetCurrentProcess(), mask);
+    }
+}
+
+static std::vector<std::wstring> backgroundApps() {
+    std::vector<std::wstring> apps;
+    std::stringstream list(setting("bg-apps"));
+    std::string item;
+    while (std::getline(list, item, ',')) {
+        auto start = item.find_first_not_of(' ');
+        auto end = item.find_last_not_of(' ');
+        if (start == std::string::npos) continue;
+        apps.push_back(utils::string::utf8ToWide(item.substr(start, end - start + 1)));
+    }
+    return apps;
+}
+
+// Prioridad original de cada proceso cambiado, para devolverla
+static std::map<DWORD, DWORD> obsChanged;
+static std::map<DWORD, DWORD> bgChanged;
+
+static void changeProcess(DWORD pid, DWORD wanted, std::map<DWORD, DWORD>& changed) {
+    HANDLE process = OpenProcess(PROCESS_SET_INFORMATION | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!process) return;
+
+    DWORD current = GetPriorityClass(process);
+    if (current && current != wanted && SetPriorityClass(process, wanted)) {
+        changed.try_emplace(pid, current);
+    }
+    CloseHandle(process);
+}
+
+static void restore(std::map<DWORD, DWORD>& changed) {
+    for (auto const& [pid, original] : changed) {
+        HANDLE process = OpenProcess(PROCESS_SET_INFORMATION, FALSE, pid);
+        if (!process) continue;
+        SetPriorityClass(process, original);
+        CloseHandle(process);
+    }
+    changed.clear();
+}
+
+static void applyOthers() {
+    DWORD obs = toClass(setting("obs-priority"));
+    DWORD bg = toClass(setting("bg-priority"));
+    if (!obs) restore(obsChanged);
+    if (!bg) restore(bgChanged);
+    if (!obs && !bg) return;
+
+    auto apps = backgroundApps();
+    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE) return;
+
+    PROCESSENTRY32W entry{};
+    entry.dwSize = sizeof(entry);
+    for (BOOL ok = Process32FirstW(snapshot, &entry); ok; ok = Process32NextW(snapshot, &entry)) {
+        if (entry.th32ProcessID == GetCurrentProcessId()) continue;
+
+        if (obs && _wcsicmp(entry.szExeFile, L"obs64.exe") == 0) {
+            changeProcess(entry.th32ProcessID, obs, obsChanged);
+            continue;
+        }
+        if (!bg) continue;
+        for (auto const& app : apps) {
+            if (_wcsicmp(entry.szExeFile, app.c_str()) == 0) {
+                changeProcess(entry.th32ProcessID, bg, bgChanged);
+            }
         }
     }
+    CloseHandle(snapshot);
 }
 
 // Marca o desmarca "Ejecutar como administrador" para un .exe
@@ -66,7 +164,7 @@ static std::wstring gdPath() {
 }
 
 static void setObsAdmin(bool enabled) {
-    auto path = utils::string::utf8ToWide(Mod::get()->getSettingValue<std::string>("obs-path"));
+    auto path = utils::string::utf8ToWide(setting("obs-path"));
     if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) {
         log::warn("No se encontro OBS en la ruta indicada");
         return;
@@ -99,13 +197,11 @@ static void toggleMenu() {
 
 $on_mod(Loaded) {
     applyPriority();
+    applyCores();
     // Al iniciar solo marca; nunca quita lo que hayas puesto a mano
     if (Mod::get()->getSettingValue<bool>("auto-admin")) setAdmin(gdPath(), true);
     if (Mod::get()->getSettingValue<bool>("obs-admin")) setObsAdmin(true);
 
-    listenForSettingChanges<std::string>("priority", [](std::string) {
-        applyPriority();
-    });
     listenForSettingChanges<bool>("auto-admin", [](bool value) {
         setAdmin(gdPath(), value);
     });
@@ -117,9 +213,23 @@ $on_mod(Loaded) {
     });
 }
 
+$on_game(Exiting) {
+    restore(obsChanged);
+    restore(bgChanged);
+}
+
 class $modify(CCScheduler) {
     void update(float dt) {
         CCScheduler::update(dt);
         applyPriority();
+
+        // Lo demas basta revisarlo cada 3 segundos
+        static ULONGLONG last = 0;
+        ULONGLONG now = GetTickCount64();
+        if (now - last >= 3000) {
+            last = now;
+            applyCores();
+            applyOthers();
+        }
     }
 };
