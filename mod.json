@@ -1,17 +1,43 @@
 {
     "geode": "5.11.2",
     "gd": { "win": "2.2081" },
-    "version": "v1.3.0",
+    "version": "v1.4.0",
     "id": "usuario.prioridad",
     "name": "Real Time",
     "developer": "usuario",
-    "description": "Cambia la prioridad de Geometry Dash.",
+    "description": "Prioridad y nucleos para GD, OBS y apps de fondo.",
     "settings": {
         "priority": {
             "type": "string",
-            "name": "Prioridad",
+            "name": "Prioridad de GD",
             "default": "Tiempo real",
             "one-of": ["Tiempo real", "Alta", "Por encima de lo normal", "Normal", "Por debajo de lo normal", "Baja"]
+        },
+        "gd-cores": {
+            "type": "int",
+            "name": "Nucleos para GD",
+            "description": "Procesadores logicos que usa GD. 0 = todos.",
+            "default": 0,
+            "min": 0,
+            "max": 64
+        },
+        "obs-priority": {
+            "type": "string",
+            "name": "Prioridad de OBS",
+            "default": "No cambiar",
+            "one-of": ["No cambiar", "Alta", "Por encima de lo normal", "Normal"]
+        },
+        "bg-priority": {
+            "type": "string",
+            "name": "Prioridad de apps de fondo",
+            "default": "No cambiar",
+            "one-of": ["No cambiar", "Por debajo de lo normal", "Baja"]
+        },
+        "bg-apps": {
+            "type": "string",
+            "name": "Apps de fondo",
+            "description": "Nombres de los .exe separados por comas.",
+            "default": "zen.exe, chrome.exe, msedge.exe"
         },
         "auto-admin": {
             "type": "bool",
