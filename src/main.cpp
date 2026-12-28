@@ -6,12 +6,27 @@
 
 using namespace geode::prelude;
 
+struct Priority {
+    const char* name;
+    DWORD value;
+};
+
+static const Priority PRIORITIES[] = {
+    { "Tiempo real", REALTIME_PRIORITY_CLASS },
+    { "Alta", HIGH_PRIORITY_CLASS },
+    { "Por encima de lo normal", ABOVE_NORMAL_PRIORITY_CLASS },
+    { "Normal", NORMAL_PRIORITY_CLASS },
+    { "Por debajo de lo normal", BELOW_NORMAL_PRIORITY_CLASS },
+    { "Baja", IDLE_PRIORITY_CLASS },
+};
+
 static void applyPriority() {
     auto choice = Mod::get()->getSettingValue<std::string>("priority");
-    DWORD wanted = NORMAL_PRIORITY_CLASS;
-    if (choice == "Tiempo real") wanted = REALTIME_PRIORITY_CLASS;
-    else if (choice == "Alta") wanted = HIGH_PRIORITY_CLASS;
-    SetPriorityClass(GetCurrentProcess(), wanted);
+    for (auto const& p : PRIORITIES) {
+        if (choice == p.name && GetPriorityClass(GetCurrentProcess()) != p.value) {
+            SetPriorityClass(GetCurrentProcess(), p.value);
+        }
+    }
 }
 
 // Marca o desmarca "Ejecutar como administrador" para este .exe
@@ -45,6 +60,29 @@ static void applyAdmin(bool enabled) {
     }
 }
 
+static void showStatus() {
+    DWORD now = GetPriorityClass(GetCurrentProcess());
+    std::string name = "Desconocida";
+    for (auto const& p : PRIORITIES) {
+        if (now == p.value) name = p.name;
+    }
+    Notification::create("Prioridad actual: " + name, NotificationIcon::Info)->show();
+}
+
+// F8 abre los ajustes y el segundo F8 los cierra
+static void toggleMenu() {
+    static WeakRef<Popup> menu;
+
+    if (auto open = menu.lock()) {
+        if (open->getParent()) {
+            static_cast<CCLayer*>(open.data())->keyBackClicked();
+            return;
+        }
+    }
+    menu = openSettingsPopup(Mod::get(), false);
+    showStatus();
+}
+
 $on_mod(Loaded) {
     applyPriority();
     applyAdmin(Mod::get()->getSettingValue<bool>("auto-admin"));
@@ -56,19 +94,13 @@ $on_mod(Loaded) {
         applyAdmin(value);
     });
     listenForKeybindSettingPresses("menu-key", [](Keybind const&, bool down, bool repeat, double) {
-        if (down && !repeat) openSettingsPopup(Mod::get());
+        if (down && !repeat) toggleMenu();
     });
 }
 
 class $modify(CCScheduler) {
     void update(float dt) {
         CCScheduler::update(dt);
-
-        static ULONGLONG last = 0;
-        ULONGLONG now = GetTickCount64();
-        if (now - last >= 1000) {
-            last = now;
-            applyPriority();
-        }
+        applyPriority();
     }
 };
