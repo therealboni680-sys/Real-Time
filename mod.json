@@ -3,7 +3,7 @@
     "gd": {
         "win": "2.2081"
     },
-    "version": "v1.6.0",
+    "version": "v1.7.0",
     "id": "usuario.prioridad",
     "name": "Real Time",
     "developer": "usuario",
@@ -69,11 +69,6 @@
             "name": "OBS como administrador",
             "description": "Si OBS no es administrador, puede que no capture el juego.",
             "default": true
-        },
-        "obs-path": {
-            "type": "string",
-            "name": "Ruta de OBS",
-            "default": "C:\\Program Files\\obs-studio\\bin\\64bit\\obs64.exe"
         },
         "menu-key": {
             "type": "keybind",
