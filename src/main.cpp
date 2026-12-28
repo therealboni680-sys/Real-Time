@@ -1,6 +1,7 @@
 #include <Geode/Geode.hpp>
 #include <Geode/modify/CCScheduler.hpp>
 #include <Geode/ui/GeodeUI.hpp>
+#include <Geode/utils/string.hpp>
 #include <Windows.h>
 #include <string>
 
@@ -29,15 +30,13 @@ static void applyPriority() {
     }
 }
 
-// Marca o desmarca "Ejecutar como administrador" para este .exe
-static void applyAdmin(bool enabled) {
+// Marca o desmarca "Ejecutar como administrador" para un .exe
+static void setAdmin(std::wstring const& exe, bool enabled) {
     const wchar_t* key = L"Software\\Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\Layers";
-    wchar_t exe[MAX_PATH]{};
-    GetModuleFileNameW(nullptr, exe, MAX_PATH);
 
     wchar_t data[512]{};
     DWORD size = sizeof(data);
-    RegGetValueW(HKEY_CURRENT_USER, key, exe, RRF_RT_REG_SZ, nullptr, data, &size);
+    RegGetValueW(HKEY_CURRENT_USER, key, exe.c_str(), RRF_RT_REG_SZ, nullptr, data, &size);
 
     std::wstring flags = data;
     auto pos = flags.find(L" RUNASADMIN");
@@ -52,12 +51,27 @@ static void applyAdmin(bool enabled) {
     else return;
 
     if (flags == L"~") {
-        RegDeleteKeyValueW(HKEY_CURRENT_USER, key, exe);
+        RegDeleteKeyValueW(HKEY_CURRENT_USER, key, exe.c_str());
     }
     else {
-        RegSetKeyValueW(HKEY_CURRENT_USER, key, exe, REG_SZ, flags.c_str(),
+        RegSetKeyValueW(HKEY_CURRENT_USER, key, exe.c_str(), REG_SZ, flags.c_str(),
             static_cast<DWORD>((flags.size() + 1) * sizeof(wchar_t)));
     }
+}
+
+static std::wstring gdPath() {
+    wchar_t exe[MAX_PATH]{};
+    GetModuleFileNameW(nullptr, exe, MAX_PATH);
+    return exe;
+}
+
+static void setObsAdmin(bool enabled) {
+    auto path = utils::string::utf8ToWide(Mod::get()->getSettingValue<std::string>("obs-path"));
+    if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        log::warn("No se encontro OBS en la ruta indicada");
+        return;
+    }
+    setAdmin(path, enabled);
 }
 
 static void showStatus() {
@@ -85,13 +99,18 @@ static void toggleMenu() {
 
 $on_mod(Loaded) {
     applyPriority();
-    applyAdmin(Mod::get()->getSettingValue<bool>("auto-admin"));
+    // Al iniciar solo marca; nunca quita lo que hayas puesto a mano
+    if (Mod::get()->getSettingValue<bool>("auto-admin")) setAdmin(gdPath(), true);
+    if (Mod::get()->getSettingValue<bool>("obs-admin")) setObsAdmin(true);
 
     listenForSettingChanges<std::string>("priority", [](std::string) {
         applyPriority();
     });
     listenForSettingChanges<bool>("auto-admin", [](bool value) {
-        applyAdmin(value);
+        setAdmin(gdPath(), value);
+    });
+    listenForSettingChanges<bool>("obs-admin", [](bool value) {
+        setObsAdmin(value);
     });
     listenForKeybindSettingPresses("menu-key", [](Keybind const&, bool down, bool repeat, double) {
         if (down && !repeat) toggleMenu();
