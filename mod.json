@@ -1,9 +1,9 @@
 {
     "geode": "5.11.2",
     "gd": { "win": "2.2081" },
-    "version": "v1.2.0",
+    "version": "v1.3.0",
     "id": "usuario.prioridad",
-    "name": "Prioridad Tiempo Real",
+    "name": "Real Time",
     "developer": "usuario",
     "description": "Cambia la prioridad de Geometry Dash.",
     "settings": {
@@ -15,9 +15,20 @@
         },
         "auto-admin": {
             "type": "bool",
-            "name": "Abrir como administrador",
-            "description": "Se aplica al reiniciar el juego. Windows pedirá permiso.",
+            "name": "GD como administrador",
+            "description": "Se aplica al reiniciar el juego.",
             "default": false
+        },
+        "obs-admin": {
+            "type": "bool",
+            "name": "OBS como administrador",
+            "description": "Se aplica la proxima vez que abras OBS.",
+            "default": false
+        },
+        "obs-path": {
+            "type": "string",
+            "name": "Ruta de OBS",
+            "default": "C:\\Program Files\\obs-studio\\bin\\64bit\\obs64.exe"
         },
         "menu-key": {
             "type": "keybind",
