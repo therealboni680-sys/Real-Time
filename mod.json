@@ -1,7 +1,7 @@
 {
     "geode": "5.11.2",
     "gd": { "win": "2.2081" },
-    "version": "v1.0.0",
+    "version": "v1.1.0",
     "id": "usuario.prioridad",
     "name": "Prioridad Tiempo Real",
     "developer": "usuario",
@@ -12,6 +12,17 @@
             "name": "Prioridad",
             "default": "Tiempo real",
             "one-of": ["Tiempo real", "Alta", "Normal"]
+        },
+        "auto-admin": {
+            "type": "bool",
+            "name": "Abrir como administrador",
+            "description": "Se aplica al reiniciar el juego. Windows pedirá permiso.",
+            "default": false
+        },
+        "menu-key": {
+            "type": "keybind",
+            "name": "Abrir ajustes",
+            "default": "F8"
         }
     }
 }
