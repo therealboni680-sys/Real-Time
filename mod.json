@@ -1,17 +1,17 @@
 {
     "geode": "5.11.2",
     "gd": { "win": "2.2081" },
-    "version": "v1.1.0",
+    "version": "v1.2.0",
     "id": "usuario.prioridad",
     "name": "Prioridad Tiempo Real",
     "developer": "usuario",
-    "description": "Pone Geometry Dash en prioridad tiempo real.",
+    "description": "Cambia la prioridad de Geometry Dash.",
     "settings": {
         "priority": {
             "type": "string",
             "name": "Prioridad",
             "default": "Tiempo real",
-            "one-of": ["Tiempo real", "Alta", "Normal"]
+            "one-of": ["Tiempo real", "Alta", "Por encima de lo normal", "Normal", "Por debajo de lo normal", "Baja"]
         },
         "auto-admin": {
             "type": "bool",
