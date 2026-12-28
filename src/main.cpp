@@ -65,7 +65,7 @@ static void applyCores() {
 
 static std::vector<std::wstring> backgroundApps() {
     std::vector<std::wstring> apps;
-    std::stringstream list(setting("bg-apps"));
+    std::stringstream list(Mod::get()->getSavedValue<std::string>("bg-apps"));
     std::string item;
     while (std::getline(list, item, ',')) {
         auto start = item.find_first_not_of(' ');
@@ -298,7 +298,7 @@ protected:
             if (!list.empty()) list += ", ";
             list += app;
         }
-        Mod::get()->setSettingValue<std::string>("bg-apps", list);
+        Mod::get()->setSavedValue<std::string>("bg-apps", list);
         restore(bgChanged);
     }
 
