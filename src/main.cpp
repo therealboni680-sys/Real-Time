@@ -120,6 +120,8 @@ static bool isElevated(DWORD pid) {
     return elevated;
 }
 
+static void rememberObs(DWORD pid);
+
 static void applyOthers() {
     DWORD obs = toClass(setting("obs-priority"));
     DWORD bg = toClass(setting("bg-priority"));
@@ -137,6 +139,7 @@ static void applyOthers() {
         if (entry.th32ProcessID == GetCurrentProcessId()) continue;
 
         if (_wcsicmp(entry.szExeFile, L"obs64.exe") == 0) {
+            rememberObs(entry.th32ProcessID);
             if (!warned && !isElevated(entry.th32ProcessID)) {
                 warned = true;
                 Notification::create(
@@ -192,10 +195,64 @@ static std::wstring gdPath() {
     return exe;
 }
 
+static bool fileExists(std::wstring const& path) {
+    return GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES;
+}
+
+static std::wstring readRegistry(HKEY root, const wchar_t* key, const wchar_t* value, DWORD view = 0) {
+    wchar_t data[MAX_PATH]{};
+    DWORD size = sizeof(data);
+    if (RegGetValueW(root, key, value, RRF_RT_REG_SZ | view, nullptr, data, &size) != ERROR_SUCCESS) {
+        return L"";
+    }
+    return data;
+}
+
+// Busca obs64.exe: instalador, Steam y carpeta por defecto
+static std::wstring findObs() {
+    const std::wstring exe = L"\\bin\\64bit\\obs64.exe";
+    std::vector<std::wstring> folders;
+
+    // Registro de 64 y de 32 bits (RRF_SUBKEY_WOW6464KEY y WOW6432KEY)
+    for (DWORD view : { DWORD(0x00010000), DWORD(0x00020000) }) {
+        folders.push_back(readRegistry(HKEY_LOCAL_MACHINE, L"SOFTWARE\\OBS Studio", nullptr, view));
+    }
+    auto steam = readRegistry(HKEY_CURRENT_USER, L"Software\\Valve\\Steam", L"SteamPath");
+    if (!steam.empty()) folders.push_back(steam + L"\\steamapps\\common\\OBS Studio");
+    folders.push_back(L"C:\\Program Files\\obs-studio");
+
+    for (auto& folder : folders) {
+        if (folder.empty()) continue;
+        for (auto& c : folder) {
+            if (c == L'/') c = L'\\';
+        }
+        if (fileExists(folder + exe)) return folder + exe;
+    }
+    return L"";
+}
+
+// Si OBS esta abierto, su ruta real es la mas fiable
+static void rememberObs(DWORD pid) {
+    HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!process) return;
+
+    wchar_t path[MAX_PATH]{};
+    DWORD size = MAX_PATH;
+    if (QueryFullProcessImageNameW(process, 0, path, &size)) {
+        auto found = utils::string::wideToUtf8(path);
+        if (Mod::get()->getSavedValue<std::string>("obs-found") != found) {
+            Mod::get()->setSavedValue<std::string>("obs-found", found);
+            if (Mod::get()->getSettingValue<bool>("obs-admin")) setAdmin(path, true);
+        }
+    }
+    CloseHandle(process);
+}
+
 static void setObsAdmin(bool enabled) {
-    auto path = utils::string::utf8ToWide(setting("obs-path"));
-    if (GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES) {
-        log::warn("No se encontro OBS en la ruta indicada");
+    auto path = utils::string::utf8ToWide(Mod::get()->getSavedValue<std::string>("obs-found"));
+    if (path.empty() || !fileExists(path)) path = findObs();
+    if (path.empty()) {
+        log::warn("No se encontro OBS; abrelo con el juego abierto para detectarlo");
         return;
     }
     setAdmin(path, enabled);
