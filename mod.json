@@ -1,91 +1,84 @@
-
 {
-  "geode": "5.11.2",
-  "gd": {
-    "win": "2.2081"
-  },
-  "version": "v1.5.0",
-  "id": "usuario.prioridad",
-  "name": "Real Time",
-  "developer": "usuario",
-  "description": "Prioridad y nucleos para GD, OBS y apps de fondo.",
-  "settings": {
-    "priority": {
-      "type": "string",
-      "name": "Prioridad de GD",
-      "default": "Tiempo real",
-      "one-of": [
-        "Tiempo real",
-        "Alta",
-        "Por encima de lo normal",
-        "Normal",
-        "Por debajo de lo normal",
-        "Baja"
-      ]
+    "geode": "5.11.2",
+    "gd": {
+        "win": "2.2081"
     },
-    "gd-cores": {
-      "type": "int",
-      "name": "Nucleos para GD",
-      "description": "Procesadores logicos que usa GD. 0 = todos.",
-      "default": 0,
-      "min": 0,
-      "max": 64
-    },
-    "obs-priority": {
-      "type": "string",
-      "name": "Prioridad de OBS",
-      "default": "No cambiar",
-      "one-of": [
-        "No cambiar",
-        "Alta",
-        "Por encima de lo normal",
-        "Normal"
-      ]
-    },
-    "bg-priority": {
-      "type": "string",
-      "name": "Prioridad de apps de fondo",
-      "default": "No cambiar",
-      "one-of": [
-        "No cambiar",
-        "Por debajo de lo normal",
-        "Baja"
-      ]
-    },
-    "apps-menu": {
-      "type": "button",
-      "name": "Elegir apps abiertas",
-      "buttons": {
-        "open": "Abrir lista"
-      }
-    },
-    "bg-apps": {
-      "type": "string",
-      "name": "Apps de fondo",
-      "description": "Nombres de los .exe separados por comas.",
-      "default": "zen.exe, chrome.exe, msedge.exe"
-    },
-    "auto-admin": {
-      "type": "bool",
-      "name": "GD como administrador",
-      "description": "Se aplica al reiniciar el juego.",
-      "default": true
-    },
-    "obs-admin": {
-      "type": "bool",
-      "name": "OBS como administrador",
-      "description": "Si OBS no es administrador, puede que no capture el juego.",
-      "default": true
-    },
-    "obs-path": {
-      "type": "string",
-      "name": "Ruta de OBS",
-      "default": "C:\\Program Files\\obs-studio\\bin\\64bit\\obs64.exe"
-    },
-    "menu-key": {
-      "type": "keybind",
-      "name": "Abrir ajustes",
-      "default": "F8"
+    "version": "v1.6.0",
+    "id": "usuario.prioridad",
+    "name": "Real Time",
+    "developer": "usuario",
+    "description": "Prioridad y nucleos para GD, OBS y apps de fondo.",
+    "settings": {
+        "priority": {
+            "type": "string",
+            "name": "Prioridad de GD",
+            "default": "Tiempo real",
+            "one-of": [
+                "Tiempo real",
+                "Alta",
+                "Por encima de lo normal",
+                "Normal",
+                "Por debajo de lo normal",
+                "Baja"
+            ]
+        },
+        "gd-cores": {
+            "type": "int",
+            "name": "Nucleos para GD",
+            "description": "Procesadores logicos que usa GD. 0 = todos.",
+            "default": 0,
+            "min": 0,
+            "max": 64
+        },
+        "obs-priority": {
+            "type": "string",
+            "name": "Prioridad de OBS",
+            "default": "No cambiar",
+            "one-of": [
+                "No cambiar",
+                "Alta",
+                "Por encima de lo normal",
+                "Normal"
+            ]
+        },
+        "bg-priority": {
+            "type": "string",
+            "name": "Prioridad de apps de fondo",
+            "default": "No cambiar",
+            "one-of": [
+                "No cambiar",
+                "Por debajo de lo normal",
+                "Baja"
+            ]
+        },
+        "apps-menu": {
+            "type": "button",
+            "name": "Apps de fondo",
+            "buttons": {
+                "open": "Elegir apps de fondo"
+            }
+        },
+        "auto-admin": {
+            "type": "bool",
+            "name": "GD como administrador",
+            "description": "Se aplica al reiniciar el juego.",
+            "default": true
+        },
+        "obs-admin": {
+            "type": "bool",
+            "name": "OBS como administrador",
+            "description": "Si OBS no es administrador, puede que no capture el juego.",
+            "default": true
+        },
+        "obs-path": {
+            "type": "string",
+            "name": "Ruta de OBS",
+            "default": "C:\\Program Files\\obs-studio\\bin\\64bit\\obs64.exe"
+        },
+        "menu-key": {
+            "type": "keybind",
+            "name": "Abrir ajustes",
+            "default": "F8"
+        }
     }
-  }
 }
