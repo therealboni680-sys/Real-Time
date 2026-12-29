@@ -12,6 +12,8 @@
 #include <map>
 #include <vector>
 #include <set>
+#include <atomic>
+#include <thread>
 #include <cwchar>
 
 using namespace geode::prelude;
@@ -42,11 +44,28 @@ static DWORD toClass(std::string const& name) {
     return 0;
 }
 
-static void applyPriority() {
-    DWORD wanted = toClass(setting("priority"));
+static std::atomic<DWORD> wantedPriority{0};
+
+static void enforcePriority() {
+    DWORD wanted = wantedPriority.load();
     if (wanted && GetPriorityClass(GetCurrentProcess()) != wanted) {
         SetPriorityClass(GetCurrentProcess(), wanted);
     }
+}
+
+static void applyPriority() {
+    wantedPriority = toClass(setting("priority"));
+    enforcePriority();
+}
+
+// Sigue funcionando aunque el juego este minimizado o sin foco
+static void startWatcher() {
+    std::thread([] {
+        while (true) {
+            enforcePriority();
+            Sleep(250);
+        }
+    }).detach();
 }
 
 static void applyCores() {
@@ -386,6 +405,7 @@ static void toggleMenu() {
 
 $on_mod(Loaded) {
     applyPriority();
+    startWatcher();
     applyCores();
     // Al iniciar solo marca; nunca quita lo que hayas puesto a mano
     if (Mod::get()->getSettingValue<bool>("auto-admin")) setAdmin(gdPath(), true);
